@@ -12,7 +12,7 @@ Includes syntax highlighting, find, undo, keyboard shortcuts, common code-editin
 
 ## Installation
 
-Add [SyntaxEditorUI](https://github.com/lynnswap/SyntaxEditorUI) as a Swift package dependency in Xcode, then add the **SyntaxEditorUI** product to your application target.
+Add [SyntaxEditorUI](https://github.com/lynns-lab/SyntaxEditorUI) as a Swift package dependency in Xcode, then add the **SyntaxEditorUI** product to your application target.
 
 ## Quick start
 
@@ -47,11 +47,9 @@ See the [DocC documentation](https://lynns-lab.github.io/SyntaxEditorUI/) for pl
 
 For upgrades from an earlier release, see [Migration notes](Documentation/SyntaxEditorUI.docc/Migration.md).
 
-## Example and development
+## Example app
 
 Open `SyntaxEditorUI.xcworkspace` and run **Mini** on an iOS Simulator or My Mac to try the supported languages and themes. Choose **Comparison** or **Large Comparison** to switch comparison presentations, navigate changes, and update the reference snapshot.
-
-See [Contributing](CONTRIBUTING.md) for tests, benchmarks, and local documentation builds.
 
 ## License
 

@@ -4,7 +4,7 @@ Create an editor backed by one observable model.
 
 ## Add the package
 
-Add [SyntaxEditorUI](https://github.com/lynnswap/SyntaxEditorUI) as a Swift package dependency in Xcode, select its **SyntaxEditorUI** product for your app target, and import `SyntaxEditorUI`.
+Add [SyntaxEditorUI](https://github.com/lynns-lab/SyntaxEditorUI) as a Swift package dependency in Xcode, select its **SyntaxEditorUI** product for your app target, and import `SyntaxEditorUI`.
 
 ## Create a SwiftUI editor
 

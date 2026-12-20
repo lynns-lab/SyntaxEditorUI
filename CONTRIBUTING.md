@@ -15,9 +15,7 @@ DESTINATION='platform=iOS Simulator,id=<simulator-udid>'
 xcodebuild test -workspace SyntaxEditorUI.xcworkspace -scheme SyntaxEditorUITests -testPlan SyntaxEditorUITests -only-testing:SyntaxEditorCorePlatformTests -only-testing:SyntaxEditorUITests -destination "$DESTINATION" -enableCodeCoverage NO -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1
 ```
 
-GitHub Actions runs `swift test` on macOS for package-wide coverage, then runs `SyntaxEditorCorePlatformTests` and `SyntaxEditorUITests` on the latest available iOS simulator for UIKit-specific coverage.
-
-`Mini` is a lightweight manual verification app for iOS/macOS. It is not a public product and does not own package regression tests.
+Open `SyntaxEditorUI.xcworkspace` and run **Mini** on iOS or macOS to try your changes.
 
 ## Performance Benchmarks
 
@@ -45,20 +43,3 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory .build/documentation
 ```
 
 The output directory must not already exist. Failed builds remove their newly created output so the same command can be rerun after fixing the failure. Open `http://localhost:8000/SyntaxEditorUI/` to preview the site. For a site hosted at the domain root, omit the second argument and serve the output directory itself.
-
-The build compiles the public product for UIKit and AppKit, extracts its re-exported public symbols, and converts both platform graphs together with warnings treated as errors. The result is one DocC application: shared APIs have one page, and UIKit/AppKit native types appear in separate topic groups. It also checks comments on package-defined APIs, using compiler metadata to distinguish overrides and implementations of external protocol requirements.
-
-Temporary platform-only archives supply the former API routes for redirects. Old guide and API links retain their query strings and section fragments; only the combined DocC application and redirect pages are published.
-
-Documentation has two homes:
-
-- Public declaration comments describe each symbol's contract.
-- `Documentation/SyntaxEditorUI.docc` contains shared guides, platform integration guides, and the API landing page. Use DocC topic links so navigation stays within the same application.
-
-Keep README focused on installation and the first editor. Put detailed usage and migration guidance in DocC, and development commands in this guide.
-
-## Publishing documentation
-
-The documentation workflow deploys after every push to `main` and can also be run manually on `main`. Configure the repository's GitHub Pages source as **GitHub Actions** before the first deployment.
-
-The published site is served at [SyntaxEditorUI documentation](https://lynns-lab.github.io/SyntaxEditorUI/).
