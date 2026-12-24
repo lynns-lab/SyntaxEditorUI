@@ -44,7 +44,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/lynnswap/ABIBridge.git", exact: "0.21.0"),
+        .package(url: "https://github.com/lynnswap/ABIBridge.git", "0.21.0"..<"0.23.0"),
         .package(url: "https://github.com/ChimeHQ/SwiftTreeSitter", exact: "0.10.0"),
         .package(url: "https://github.com/RubixDev/tree-sitter-asm", exact: "0.24.0"),
         .package(url: "https://github.com/tree-sitter/tree-sitter-css", exact: "0.23.2"),
