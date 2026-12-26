@@ -11,6 +11,9 @@ import subprocess
 
 def simctl(*arguments, timeout=60, capture=False):
     command = ["xcrun", "simctl", *arguments]
+    if arguments[0] == "create" and os.environ.get("XCODE_RUNNER_SIMULATOR_TEMPLATES"):
+        command = ["/Applications/XcodeHomeRunner.app/Contents/Helpers/xcode-runner",
+                   "pool", "create-simulator", *arguments[1:]]
     print(datetime.datetime.now(datetime.timezone.utc).isoformat(), shlex.join(command), flush=True)
     if capture:
         return subprocess.check_output(command, text=True, timeout=timeout)
