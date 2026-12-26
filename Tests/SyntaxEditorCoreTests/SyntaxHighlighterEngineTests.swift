@@ -1218,32 +1218,36 @@ struct SyntaxHighlighterEngineTests {
         let engine = SyntaxHighlighterEngine()
 
         _ = await engine.reset(source: source, language: SyntaxLanguage.swift, revision: 1)
-        let firstPhaseTask = Task {
-            let phases = await engine.updatePhases(
-                source: firstUpdatedSource,
-                language: SyntaxLanguage.swift,
-                mutation: firstMutation,
-                revision: 2
-            )
-            var iterator = phases.makeAsyncIterator()
-            return await iterator.next()
-        }
-        let firstPhase = await firstPhaseTask.value
-        #expect(firstPhase?.phase == .syntacticFastPass)
-        try await Task.sleep(for: .milliseconds(10))
+        let firstPhases = await engine.replaceCurrentRequest(with: SyntaxEditorHighlighting.Request(
+            source: firstUpdatedSource,
+            language: SyntaxLanguage.swift,
+            revision: 2,
+            operation: .update(firstMutation)
+        ))
+        var firstIterator = firstPhases.makeAsyncIterator()
+        let firstPhase = await firstIterator.next()
+        try #require(firstPhase?.phase == .syntacticFastPass)
 
-        let incremental = await engine.update(
-            previousSource: firstUpdatedSource,
+        let secondPhases = await engine.replaceCurrentRequest(with: SyntaxEditorHighlighting.Request(
             source: secondUpdatedSource,
             language: SyntaxLanguage.swift,
-            mutation: secondMutation
-        )
+            revision: 3,
+            operation: .update(secondMutation)
+        ))
+        // This stream finishes after the replaced producer returns.
+        while await firstIterator.next() != nil {}
+        let results = await collectHighlightPhases(secondPhases)
+        let incremental = try #require(results.last)
+        #expect(incremental.phase == .complete)
+        #expect(incremental.revision == 3)
+        #expect(incremental.source == secondUpdatedSource)
+        let incrementalTokens = await engine.currentTokens()
         let full = await SyntaxHighlighterEngine().reset(
             source: secondUpdatedSource,
             language: SyntaxLanguage.swift
         )
 
-        #expect(incremental.tokens == full.tokens)
+        #expect(incrementalTokens == full.tokens)
     }
 
     @Test("SyntaxHighlighterEngine keeps current session after cancelled reset")
@@ -1288,10 +1292,11 @@ struct SyntaxHighlighterEngineTests {
         let engine = SyntaxHighlighterEngine()
         _ = await engine.reset(source: source, language: SyntaxLanguage.javascript, revision: 1)
 
+        let cancellation = AsyncStream<Void>.makeStream()
+        defer { cancellation.continuation.finish() }
         let resetTask = Task {
-            while !Task.isCancelled {
-                await Task.yield()
-            }
+            for await _ in cancellation.stream {}
+            #expect(Task.isCancelled)
             return await engine.reset(
                 source: "",
                 language: SyntaxLanguage.javascript,
