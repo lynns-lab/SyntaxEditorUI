@@ -756,7 +756,6 @@ extension SyntaxEditorUITests {
             editorView.insertText(" ")
             await updateGate.waitUntilSuspended(after: previousSuspensionCount)
             layoutIOSEditorView(editorView, width: 393, height: 658)
-            await Task.yield()
 
             guard let caretPosition = editorView.selectedTextRange?.start else {
                 Issue.record("SyntaxEditorView did not expose a selected text range after space input")

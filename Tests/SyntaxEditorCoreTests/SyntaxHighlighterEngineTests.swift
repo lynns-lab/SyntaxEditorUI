@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import SyntaxEditorCore
+@testable import SyntaxEditorHighlighting
 
 @Suite("SyntaxHighlighterEngine", .serialized)
 struct SyntaxHighlighterEngineTests {
@@ -1199,6 +1200,7 @@ struct SyntaxHighlighterEngineTests {
     }
 
     @Test("SyntaxHighlighterEngine rebuilds semantic state after cancelled incremental update")
+    @MainActor
     func highlighterRebuildsSemanticStateAfterCancelledIncrementalUpdate() async throws {
         let prefix = (0..<2_000)
             .map { "let cachedValue\($0) = \($0)" }
@@ -1215,35 +1217,45 @@ struct SyntaxHighlighterEngineTests {
         let firstMutation = try #require(SyntaxEditorTextChange.Replacement.singleReplacement(from: source, to: firstUpdatedSource))
         let secondUpdatedSource = firstUpdatedSource.replacingOccurrences(of: "return item", with: "return renamed")
         let secondMutation = try #require(SyntaxEditorTextChange.Replacement.singleReplacement(from: firstUpdatedSource, to: secondUpdatedSource))
-        let engine = SyntaxHighlighterEngine()
-
-        _ = await engine.reset(source: source, language: SyntaxLanguage.swift, revision: 1)
-        let firstPhaseTask = Task {
-            let phases = await engine.updatePhases(
-                source: firstUpdatedSource,
-                language: SyntaxLanguage.swift,
-                mutation: firstMutation,
-                revision: 2
-            )
-            var iterator = phases.makeAsyncIterator()
-            return await iterator.next()
-        }
-        let firstPhase = await firstPhaseTask.value
-        #expect(firstPhase?.phase == .syntacticFastPass)
-        try await Task.sleep(for: .milliseconds(10))
-
-        let incremental = await engine.update(
-            previousSource: firstUpdatedSource,
-            source: secondUpdatedSource,
-            language: SyntaxLanguage.swift,
-            mutation: secondMutation
+        let setup = try #require(await LanguageConfigurationRegistry.shared.highlightingSetup(for: .swift))
+        let session = HighlightSession(
+            language: .swift,
+            setup: setup,
+            progressiveResetThreshold: SyntaxHighlighterEngine.defaultProgressiveResetThreshold
         )
+        _ = try #require(await session.reset(source: source, revision: 1, emitFastPass: nil))
+        let firstPhaseTask = Task {
+            await session.update(
+                source: firstUpdatedSource,
+                language: .swift,
+                mutation: firstMutation,
+                revision: 2,
+                emitFastPass: { phase in
+                    #expect(phase.phase == .syntacticFastPass)
+                    // Cancel before semantic work, independently of executor scheduling.
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            )
+        }
+        _ = try #require(await firstPhaseTask.value)
+        try #require(firstPhaseTask.isCancelled)
+
+        let incremental = try #require(await session.update(
+            source: secondUpdatedSource,
+            language: .swift,
+            mutation: secondMutation,
+            revision: 3,
+            emitFastPass: nil
+        ))
+        #expect(incremental.phase == .complete)
+        #expect(incremental.source == secondUpdatedSource)
+        let incrementalTokens = session.currentTokens()
         let full = await SyntaxHighlighterEngine().reset(
             source: secondUpdatedSource,
             language: SyntaxLanguage.swift
         )
 
-        #expect(incremental.tokens == full.tokens)
+        #expect(incrementalTokens == full.tokens)
     }
 
     @Test("SyntaxHighlighterEngine keeps current session after cancelled reset")
@@ -1288,10 +1300,11 @@ struct SyntaxHighlighterEngineTests {
         let engine = SyntaxHighlighterEngine()
         _ = await engine.reset(source: source, language: SyntaxLanguage.javascript, revision: 1)
 
+        let cancellation = AsyncStream<Void>.makeStream()
+        defer { cancellation.continuation.finish() }
         let resetTask = Task {
-            while !Task.isCancelled {
-                await Task.yield()
-            }
+            for await _ in cancellation.stream {}
+            #expect(Task.isCancelled)
             return await engine.reset(
                 source: "",
                 language: SyntaxLanguage.javascript,
