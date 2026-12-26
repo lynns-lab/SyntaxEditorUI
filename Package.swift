@@ -416,6 +416,7 @@ let package = Package(
             name: "SyntaxEditorCoreTests",
             dependencies: [
                 "SyntaxEditorCore",
+                "SyntaxEditorHighlighting",
                 "SyntaxEditorModel",
                 "SyntaxEditorReferenceSamples",
             ]

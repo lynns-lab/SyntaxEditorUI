@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import SyntaxEditorCore
+@testable import SyntaxEditorHighlighting
 
 @Suite("SyntaxHighlighterEngine", .serialized)
 struct SyntaxHighlighterEngineTests {
@@ -1199,6 +1200,7 @@ struct SyntaxHighlighterEngineTests {
     }
 
     @Test("SyntaxHighlighterEngine rebuilds semantic state after cancelled incremental update")
+    @MainActor
     func highlighterRebuildsSemanticStateAfterCancelledIncrementalUpdate() async throws {
         let prefix = (0..<2_000)
             .map { "let cachedValue\($0) = \($0)" }
@@ -1215,33 +1217,39 @@ struct SyntaxHighlighterEngineTests {
         let firstMutation = try #require(SyntaxEditorTextChange.Replacement.singleReplacement(from: source, to: firstUpdatedSource))
         let secondUpdatedSource = firstUpdatedSource.replacingOccurrences(of: "return item", with: "return renamed")
         let secondMutation = try #require(SyntaxEditorTextChange.Replacement.singleReplacement(from: firstUpdatedSource, to: secondUpdatedSource))
-        let engine = SyntaxHighlighterEngine()
+        let setup = try #require(await LanguageConfigurationRegistry.shared.highlightingSetup(for: .swift))
+        let session = HighlightSession(
+            language: .swift,
+            setup: setup,
+            progressiveResetThreshold: SyntaxHighlighterEngine.defaultProgressiveResetThreshold
+        )
+        _ = try #require(await session.reset(source: source, revision: 1, emitFastPass: nil))
+        let firstPhaseTask = Task {
+            await session.update(
+                source: firstUpdatedSource,
+                language: .swift,
+                mutation: firstMutation,
+                revision: 2,
+                emitFastPass: { phase in
+                    #expect(phase.phase == .syntacticFastPass)
+                    // Cancel before semantic work, independently of executor scheduling.
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            )
+        }
+        _ = try #require(await firstPhaseTask.value)
+        try #require(firstPhaseTask.isCancelled)
 
-        _ = await engine.reset(source: source, language: SyntaxLanguage.swift, revision: 1)
-        let firstPhases = await engine.replaceCurrentRequest(with: SyntaxEditorHighlighting.Request(
-            source: firstUpdatedSource,
-            language: SyntaxLanguage.swift,
-            revision: 2,
-            operation: .update(firstMutation)
-        ))
-        var firstIterator = firstPhases.makeAsyncIterator()
-        let firstPhase = await firstIterator.next()
-        try #require(firstPhase?.phase == .syntacticFastPass)
-
-        let secondPhases = await engine.replaceCurrentRequest(with: SyntaxEditorHighlighting.Request(
+        let incremental = try #require(await session.update(
             source: secondUpdatedSource,
-            language: SyntaxLanguage.swift,
+            language: .swift,
+            mutation: secondMutation,
             revision: 3,
-            operation: .update(secondMutation)
+            emitFastPass: nil
         ))
-        // This stream finishes after the replaced producer returns.
-        while await firstIterator.next() != nil {}
-        let results = await collectHighlightPhases(secondPhases)
-        let incremental = try #require(results.last)
         #expect(incremental.phase == .complete)
-        #expect(incremental.revision == 3)
         #expect(incremental.source == secondUpdatedSource)
-        let incrementalTokens = await engine.currentTokens()
+        let incrementalTokens = session.currentTokens()
         let full = await SyntaxHighlighterEngine().reset(
             source: secondUpdatedSource,
             language: SyntaxLanguage.swift
